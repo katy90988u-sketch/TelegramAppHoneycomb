@@ -1,192 +1,317 @@
-// ====================================================
-// 1. НАЧАЛЬНЫЕ ДАННЫЕ И НАСТРОЙКИ
-// ====================================================
+// app.js - Honeycomb UI plain JS version with Popmotion springs and pointer drag.
+// Requires popmotion global: popmotion.spring, popmotion.value
 
-// Базовые данные для иконок (задаем имя и путь к изображению)
+// ---------- initial data ----------
 const initialData = [
-    { id: 1, name: "Активность", image: "icon-activity.png" },
-    { id: 2, name: "Погода", image: "icon-weather.png" },
-    { id: 3, name: "Музыка", image: "icon-music.png" },
-    { id: 4, name: "Календарь", image: "icon-calendar.png" },
-    { id: 5, name: "Сон", image: "icon-sleep.png" },
-    { id: 6, name: "Кошелек", image: "icon-wallet.png" },
-    { id: 7, name: "Карты", image: "icon-maps.png" },
-    { id: 8, name: "Настройки", image: "icon-settings.png" },
-    { id: 9, name: "Контакты", image: "icon-contacts.png" },
-    { id: 10, name: "Тренировка", image: "icon-workout.png" },
+  { id: 1, label: "Активность", img: null },
+  { id: 2, label: "Погода", img: null },
+  { id: 3, label: "Музыка", img: null },
+  { id: 4, label: "Календарь", img: null },
+  { id: 5, label: "Сон", img: null },
+  { id: 6, label: "Кошелек", img: null },
+  { id: 7, label: "Карты", img: null },
+  { id: 8, label: "Настройки", img: null },
+  { id: 9, label: "Контакты", img: null },
+  { id: 10, label: "Тренировка", img: null },
 ];
 
-let appData = initialData.map(d => ({ ...d, radius: 25 })); // Устанавливаем базовый радиус
-let activeApp = null; // Текущая активная (увеличенная) иконка
-let scaleFactor = 3; // Коэффициент увеличения активной иконки
+let items = initialData.map((d, i) => ({ ...d, id: d.id || (i+1) }));
+let selectedId = null;
+let draggingId = null;
 
-// Ширина и высота контейнера SVG
-const width = document.getElementById('app-grid').clientWidth;
-const height = document.getElementById('app-grid').clientHeight;
-const svg = d3.select("#app-grid");
+const container = document.getElementById('honeycomb-container');
+const svg = document.getElementById('canvas');
 
+const addBtn = document.getElementById('add-btn');
+const removeBtn = document.getElementById('remove-btn');
+const sizeRange = document.getElementById('size-range');
 
-// ====================================================
-// 2. ФУНКЦИИ РАСЧЕТА И КОМПОНОВКИ (D3.js Layout)
-// ====================================================
+const editor = document.getElementById('editor-panel');
+const labelInput = document.getElementById('label-input');
+const closeEditorBtn = document.getElementById('close-editor');
 
-/**
- * Инициализирует и запускает компоновку "Соты" D3.js.
- */
-function initializeHoneycomb() {
-    // D3.js - Компоновка сот (Honeycomb/Hexagonal)
-    // .size() - определяет область, в которую будут помещены соты.
-    // .extent() - то же самое
-    // .x/y/radius - указывают, где взять данные для расчета
-    const pack = d3.pack()
-        .size([width, height])
-        .padding(6); // Расстояние между иконками
+let cellSize = +sizeRange.value; // diameter
+let gap = 8;
 
-    const root = d3.hierarchy({ children: appData })
-        .sum(d => d.radius * d.radius); // Используем площадь круга для расчета компоновки
+// ---------- compute honeycomb positions ----------
+function computeHoneycombPositions(count, cellSize, gap, width) {
+  const positions = [];
+  const effective = cellSize + gap;
+  // number of columns that fit into width approximately
+  const cols = Math.max(1, Math.floor((width - gap) / effective));
+  const vSpacing = (Math.sqrt(3)/2) * effective; // vertical step for hex grid
 
-    const nodes = pack(root).leaves(); // Получаем конечные узлы с рассчитанными координатами (x, y, r)
-
-    renderApps(nodes);
+  let placed = 0;
+  let row = 0;
+  while (placed < count) {
+    const isOffset = row % 2 === 1;
+    const itemsInRow = cols - (isOffset && cols>1 ? 1 : 0);
+    for (let c = 0; c < itemsInRow && placed < count; c++) {
+      const x = gap + c * effective + (isOffset ? effective/2 : 0) + cellSize/2;
+      const y = gap + row * vSpacing + cellSize/2;
+      positions.push({ x, y });
+      placed++;
+    }
+    row++;
+  }
+  return positions;
 }
 
+// ---------- rendering ----------
+function render() {
+  // clear svg
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
 
-// ====================================================
-// 3. ФУНКЦИИ РЕНДЕРИНГА
-// ====================================================
+  // set viewBox to match container dims
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
 
-/**
- * Рисует иконки приложений и применяет анимацию.
- * @param {Array} nodes - Данные узлов, рассчитанные D3.js.
- */
-function renderApps(nodes) {
-    // 1. Обновляем/добавляем группы иконок
-    const appGroup = svg.selectAll(".app-icon")
-        .data(nodes, d => d.data.id);
+  const positions = computeHoneycombPositions(items.length, cellSize, gap, width);
 
-    // 2. Удаление (Exit)
-    appGroup.exit().remove();
+  // create groups
+  items.forEach((it, idx) => {
+    const pos = positions[idx];
+    it.targetX = pos.x;
+    it.targetY = pos.y;
+    if (typeof it.x === 'undefined') { it.x = pos.x; it.y = pos.y; it.scale = 1; }
 
-    // 3. Добавление новых (Enter)
-    const newAppGroup = appGroup.enter()
-        .append("g")
-        .attr("class", "app-icon")
-        .attr("data-id", d => d.data.id)
-        .attr("transform", d => `translate(${d.x}, ${d.y})`); // Позиционируем элемент
+    const g = document.createElementNS('http://www.w3.org/2000/svg','g');
+    g.classList.add('app-g');
+    g.setAttribute('data-id', it.id);
+    g.setAttribute('transform', `translate(${it.x}, ${it.y})`);
+    svg.appendChild(g);
 
-    // ЗАМЕНИТЕ НА ЭТОТ БЛОК
-// Добавляем цветной круг-иконку
-newAppGroup.append("circle")
-    .attr("r", d => d.r)
-    .attr("fill", (d, i) => `hsl(${i * 30}, 80%, 60%)`); // Каждому кругу даем разный, яркий цвет
+    // circle
+    const circ = document.createElementNS('http://www.w3.org/2000/svg','circle');
+    circ.classList.add('app-circle');
+    circ.setAttribute('r', cellSize/2);
+    // simple colorful fill (by id)
+    const hue = (it.id * 37) % 360;
+    circ.setAttribute('fill', `hsl(${hue},65%,55%)`);
+    g.appendChild(circ);
 
-    
-    // Объединяем старые и новые элементы для применения обработчиков
-    svg.selectAll(".app-icon").on("click", handleClick);
-    
-    // Применяем новые позиции к существующим элементам с плавным переходом
-    appGroup.transition()
-        .duration(400)
-        .attr("transform", d => `translate(${d.x}, ${d.y})`);
-}
-
-
-// ====================================================
-// 4. ОБРАБОТКА ВЗАИМОДЕЙСТВИЯ (Клик и Масштабирование)
-// ====================================================
-
-/**
- * Обрабатывает клик по иконке.
- */
-function handleClick(event, d) {
-    const clickedId = d.data.id;
-
-    if (activeApp === clickedId) {
-        // Если кликнули по активной, возвращаем все в исходное состояние
-        activeApp = null;
+    // image (if exists)
+    if (it.img) {
+      const img = document.createElementNS('http://www.w3.org/2000/svg','image');
+      img.classList.add('app-image');
+      img.setAttributeNS('http://www.w3.org/1999/xlink','href', it.img);
+      img.setAttribute('x', -cellSize/2);
+      img.setAttribute('y', -cellSize/2);
+      img.setAttribute('width', cellSize);
+      img.setAttribute('height', cellSize);
+      g.appendChild(img);
     } else {
-        // Делаем новую иконку активной
-        activeApp = clickedId;
+      // small label inside if no image
+      const txt = document.createElementNS('http://www.w3.org/2000/svg','text');
+      txt.classList.add('app-label');
+      txt.setAttribute('x', 0);
+      txt.setAttribute('y', 0);
+      txt.textContent = it.label;
+      g.appendChild(txt);
     }
 
-    updateScale();
-}
+    // small upload button via foreignObject
+    const fo = document.createElementNS('http://www.w3.org/2000/svg','foreignObject');
+    fo.setAttribute('x', cellSize/2 - 34);
+    fo.setAttribute('y', cellSize/2 - 26);
+    fo.setAttribute('width', 30);
+    fo.setAttribute('height', 24);
+    const div = document.createElement('div');
+    div.setAttribute('xmlns','http://www.w3.org/1999/xhtml');
+    div.innerHTML = `<input class="upload-hidden" accept="image/*" type="file" style="display:none"/><button class="upload-btn">img</button>`;
+    fo.appendChild(div);
+    g.appendChild(fo);
 
+    // store refs
+    it._g = g;
+    it._circle = circ;
 
-/**
- * Обновляет радиусы всех иконок для масштабирования с "органическим" эффектом.
- */
-function updateScale() {
-    const totalApps = appData.length;
-    let newAppData = JSON.parse(JSON.stringify(initialData)); // Глубокая копия базовых данных
-
-    newAppData = newAppData.map(app => {
-        let newRadius = 25; // Базовый радиус
-
-        if (activeApp === app.id) {
-            // Увеличиваем активный элемент
-            newRadius = 25 * scaleFactor; 
-        } else if (activeApp !== null) {
-            // Уменьшаем неактивные элементы, чтобы освободить место
-            newRadius = 25 / (scaleFactor * 0.8);
-        }
-        
-        // Применяем новый радиус
-        app.radius = newRadius;
-        return app;
+    // event handlers
+    g.addEventListener('pointerdown', onPointerDown);
+    g.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      selectItem(it.id);
     });
 
-    appData = newAppData;
+    // upload flow
+    const btn = div.querySelector('.upload-btn');
+    const fileInput = div.querySelector('.upload-hidden');
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      fileInput.click();
+    });
+    fileInput.addEventListener('change', (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const url = URL.createObjectURL(f);
+      it.img = url;
+      render(); // full rerender to include image
+    });
+  });
 
-    // Перезапускаем компоновку и рендеринг, чтобы D3.js пересчитал позиции
-    initializeHoneycomb();
+  // click outside to deselect
+  svg.addEventListener('click', (e) => {
+    selectItem(null);
+  });
 
-    // Обновляем класс активной иконки для CSS
-    svg.selectAll(".app-icon")
-        .classed("is-active", d => d.data.id === activeApp);
+  // apply selection scaling
+  applySelectionScales();
 }
 
-
-// ====================================================
-// 5. ДОБАВЛЕНИЕ/УДАЛЕНИЕ ИКОНОК (Функционал управления)
-// ====================================================
-
-/**
- * Пример функции для динамического добавления новой иконки.
- */
-function addApp(name, image) {
-    const newId = Math.max(...appData.map(d => d.id)) + 1;
-    initialData.push({ id: newId, name: name, image: image });
-    appData.push({ id: newId, name: name, image: image, radius: 25 });
-    
-    activeApp = null; // Сброс активного состояния
-    initializeHoneycomb();
+// ---------- selection and spring scale ----------
+function selectItem(id) {
+  selectedId = id;
+  removeBtn.disabled = !selectedId;
+  if (selectedId) {
+    editor.classList.remove('hidden');
+    labelInput.value = (items.find(x => x.id === selectedId) || {}).label || '';
+  } else {
+    editor.classList.add('hidden');
+  }
+  applySelectionScales();
 }
 
-/**
- * Пример функции для удаления иконки.
- */
-function removeApp(id) {
-    initialData = initialData.filter(d => d.id !== id);
-    appData = appData.filter(d => d.id !== id);
-    if (activeApp === id) activeApp = null;
-    
-    initializeHoneycomb();
-}
-
-
-// ====================================================
-// 6. ЗАПУСК ПРИЛОЖЕНИЯ
-// ====================================================
-
-document.addEventListener('DOMContentLoaded', () => {
-    // Изначальный запуск
-    initializeHoneycomb();
-
-    // Слушатель для адаптации при изменении размера окна (на телефоне это происходит редко)
-    window.addEventListener('resize', initializeHoneycomb);
-
-    // --- ПРИМЕРЫ УПРАВЛЕНИЯ (можно запустить в консоли) ---
-    // setTimeout(() => addApp("Камера", "icon-camera.png"), 3000);
-    // setTimeout(() => removeApp(1), 6000); 
+labelInput.addEventListener('input', () => {
+  if (!selectedId) return;
+  const it = items.find(x => x.id === selectedId);
+  if (!it) return;
+  it.label = labelInput.value;
+  render(); // re-render so text updates
 });
+closeEditorBtn.addEventListener('click', () => selectItem(null));
+
+function applySelectionScales() {
+  items.forEach(it => {
+    const targetScale = (selectedId === null) ? 1 : (it.id === selectedId ? 1.28 : 0.82);
+    springAnimateScale(it, targetScale);
+  });
+}
+
+function springAnimateScale(item, toScale) {
+  // use popmotion spring to animate item.scale and apply transform
+  if (!item._g) return;
+  const from = item.scale || 1;
+  const val = popmotion.value(from, v => {
+    item.scale = v;
+    applyTransformToGroup(item);
+  });
+  popmotion.spring({ from, to: toScale, stiffness: 300, damping: 24 }).start(val);
+}
+
+// apply transform string to group (position + scale)
+function applyTransformToGroup(item) {
+  if (!item._g) return;
+  const x = item.x != null ? item.x : item.targetX;
+  const y = item.y != null ? item.y : item.targetY;
+  const s = item.scale || 1;
+  item._g.setAttribute('transform', `translate(${x}, ${y}) scale(${s})`);
+}
+
+// ---------- pointer drag handlers ----------
+let activePointer = null;
+let pointerStart = null;
+let origPos = null;
+
+function onPointerDown(e) {
+  e.stopPropagation();
+  const g = e.currentTarget;
+  const id = +g.getAttribute('data-id');
+  draggingId = id;
+  activePointer = e.pointerId;
+  pointerStart = { x: e.clientX, y: e.clientY };
+  const it = items.find(x => x.id === id);
+  origPos = { x: it.x, y: it.y };
+
+  g.setPointerCapture(activePointer);
+
+  // bring to front visually
+  svg.appendChild(g);
+
+  // increase slightly while dragging
+  springAnimateScale(it, 1.06);
+
+  window.addEventListener('pointermove', onPointerMove);
+  window.addEventListener('pointerup', onPointerUp);
+}
+
+function onPointerMove(e) {
+  if (!activePointer || e.pointerId !== activePointer) return;
+  const dx = e.clientX - pointerStart.x;
+  const dy = e.clientY - pointerStart.y;
+  const it = items.find(x => x.id === draggingId);
+  it.x = origPos.x + dx;
+  it.y = origPos.y + dy;
+  applyTransformToGroup(it);
+}
+
+function onPointerUp(e) {
+  if (!activePointer || e.pointerId !== activePointer) return;
+  const it = items.find(x => x.id === draggingId);
+  try { const g = it._g; g.releasePointerCapture(activePointer); } catch (err) {}
+  activePointer = null;
+  window.removeEventListener('pointermove', onPointerMove);
+  window.removeEventListener('pointerup', onPointerUp);
+
+  // snap: find nearest target cell
+  const width = container.clientWidth;
+  const positions = computeHoneycombPositions(items.length, cellSize, gap, width);
+  // compute distances
+  let bestIdx = 0;
+  let bestDist = Infinity;
+  positions.forEach((p, idx) => {
+    const d = Math.hypot(it.x - p.x, it.y - p.y);
+    if (d < bestDist) { bestDist = d; bestIdx = idx; }
+  });
+
+  // remove dragged from items and reinsert at bestIdx
+  const rest = items.filter(x => x.id !== draggingId);
+  const newArr = [...rest.slice(0,bestIdx), it, ...rest.slice(bestIdx)];
+  items = newArr.map((el, idx) => {
+    el.targetX = positions[idx].x;
+    el.targetY = positions[idx].y;
+    return el;
+  });
+
+  // animate all items to targets
+  items.forEach((el) => {
+    animateToPosition(el, el.targetX, el.targetY);
+  });
+
+  draggingId = null;
+  // restore selection scales
+  applySelectionScales();
+}
+
+function animateToPosition(item, tx, ty) {
+  // animate item.x/item.y via popmotion
+  const fromX = item.x || tx;
+  const fromY = item.y || ty;
+  const xVal = popmotion.value(fromX, v => { item.x = v; applyTransformToGroup(item); });
+  const yVal = popmotion.value(fromY, v => { item.y = v; applyTransformToGroup(item); });
+
+  popmotion.spring({ from: fromX, to: tx, stiffness: 220, damping: 26 }).start(xVal);
+  popmotion.spring({ from: fromY, to: ty, stiffness: 220, damping: 26 }).start(yVal);
+}
+
+// ---------- controls ----------
+addBtn.addEventListener('click', () => {
+  const newid = Date.now();
+  items.push({ id: newid, label: `New ${items.length+1}`, img: null });
+  render();
+});
+removeBtn.addEventListener('click', () => {
+  if (!selectedId) return;
+  items = items.filter(x => x.id !== selectedId);
+  selectedId = null;
+  removeBtn.disabled = true;
+  render();
+});
+sizeRange.addEventListener('input', (e) => {
+  cellSize = +e.target.value;
+  render();
+});
+
+// initial render
+window.addEventListener('resize', () => render());
+render();
