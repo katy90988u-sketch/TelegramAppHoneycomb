@@ -1,55 +1,37 @@
-:root {
-    --bg-color: #000000;
-    --app-size: 50px; /* Базовый размер иконки */
-    --padding: 5px; /* Отступ между иконками */
-    --transition-speed: 0.3s;
-    --spring-easing: cubic-bezier(0.175, 0.885, 0.32, 1.275); /* Эффект пружины */
+:root{
+  --bg:#021226;
+  --panel:#071226;
+  --accent:#7dd3fc;
+  --text:#e6eef8;
 }
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,Arial;color:var(--text);background:linear-gradient(180deg,#021226 0%, #041a26 100%)}
+.toolbar{display:flex;gap:8px;padding:12px;align-items:center}
+.toolbar button{padding:8px 10px;border-radius:8px;border:0;background:#0b2a3a;color:white;cursor:pointer}
+.toolbar input[type=range]{vertical-align:middle;margin-left:6px}
 
-body {
-    background-color: var(--bg-color);
-    margin: 0;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    min-height: 100vh;
-    overflow: hidden; /* Скрываем прокрутку, так как это цельный экран */
+#honeycomb-container{
+  width:92vw; max-width:780px; height:72vh; max-height:720px;
+  margin:6px auto; background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(0,0,0,0.06));
+  border-radius:12px; position:relative; padding:8px; box-shadow: 0 8px 30px rgba(0,0,0,0.6);
 }
+#canvas{width:100%;height:100%;display:block;overflow:visible}
 
-#honeycomb-container {
-    width: 80vh; /* Адаптивный размер */
-    height: 80vh;
-    max-width: 600px;
-    max-height: 600px;
-    position: relative;
-}
+.app-g{cursor:pointer; user-select:none; touch-action:none}
+/* circle visuals */
+.app-circle{filter: drop-shadow(0 8px 20px rgba(0,0,0,0.6));}
+.app-image{pointer-events:none}
+.app-label{font-size:11px; fill:rgba(240,240,240,0.95); text-anchor:middle; dominant-baseline:middle; pointer-events:none}
 
-#app-grid {
-    width: 100%;
-    height: 100%;
-}
+/* upload button (placed with foreignObject) */
+.upload-btn{font-size:11px;padding:3px 6px;border-radius:6px;background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.03);color:var(--text);cursor:pointer}
 
-/* Стили для каждой иконки-круга (элементы SVG <g>) */
-.app-icon {
-    cursor: pointer;
-    transition: transform var(--transition-speed) var(--spring-easing); /* Применяем плавную анимацию */
-    will-change: transform; /* Оптимизация для анимации */
-}
+/* editor */
+#editor-panel{position:absolute; right:14px; bottom:14px; background:rgba(10,20,30,0.8); padding:12px;border-radius:8px; min-width:160px; backdrop-filter: blur(6px)}
+.hidden{display:none}
 
-/* Стили для изображения внутри круга */
-.app-image {
-    width: 100%;
-    height: 100%;
-    border-radius: 50%;
-}
-
-/* Эффект "плавания" для всех иконок */
-@keyframes float {
-    0% { transform: translate(0, 0); }
-    50% { transform: translate(1px, -1px); }
-    100% { transform: translate(0, 0); }
-}
-
-.app-icon:not(.is-active) {
-    animation: float 5s infinite alternate ease-in-out;
+/* small responsive tweak */
+@media(max-width:520px){
+  #honeycomb-container{height:60vh}
+  .toolbar{flex-wrap:wrap}
 }
