@@ -1,18 +1,34 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>telegramBot</title>
-    <link rel="stylesheet" href="style.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>Honeycomb UI Demo</title>
+  <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <div class="toolbar">
+    <button id="add-btn">Добавить</button>
+    <button id="remove-btn" disabled>Удалить выделенное</button>
+    <label>Размер:
+      <input id="size-range" type="range" min="48" max="120" value="76" />
+    </label>
+  </div>
 
-    <div id="honeycomb-container">
-        <svg id="app-grid"></svg>
+  <div id="honeycomb-container">
+    <svg id="canvas" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+
+  <div id="editor-panel" class="hidden">
+    <h3>Редактор</h3>
+    <input id="label-input" type="text" />
+    <div style="margin-top:8px;">
+      <button id="close-editor">Закрыть</button>
     </div>
+  </div>
 
-    <script src="https://d3js.org/d3.v7.min.js"></script> 
-    <script src="app.js"></script>
+  <!-- Popmotion (global popmotion) -->
+  <script src="https://cdn.jsdelivr.net/npm/popmotion@11.0.5/dist/popmotion.global.min.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
